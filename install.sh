@@ -16,6 +16,7 @@ echo "==> udev rules (needs root): hidraw access to the dongle + uinput for typi
 sudo install -m 644 "$DIR/deploy/70-whisprompt.rules" "$DIR/deploy/71-uinput-uaccess.rules" /etc/udev/rules.d/
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=hidraw
+sudo udevadm trigger --subsystem-match=input
 sudo udevadm trigger --name-match=uinput
 
 echo "==> systemd user service"

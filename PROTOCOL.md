@@ -27,7 +27,8 @@ transcribed voice.wav perfectly: "This is a test. I'm pushing, holding, speaking
 ## Controls (confirmed by David, 2026-12-18)
 - ctrl 2 = speech button (hold to talk)
 - ctrl 1 = index-finger button (click = Enter in wpd.py)
-- ctrl 0, ctrl 3 = not assigned yet
+- ctrl 3 = hold + wheel = app switcher (captures/push-scroll.log)
+- ctrl 0 = not assigned yet
 
 ## Daemon
 wpd.py runs as the systemd user service `whisprompt.service`. Live preview uses base.en (~0.4 s per pass);
