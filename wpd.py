@@ -160,10 +160,66 @@ class Session(threading.Thread):
             self.out.emit(text + ' ')
 
 
+class Switcher:
+    """Hold a control + scroll = GNOME app switcher (Alt held, one Tab per wheel notch).
+
+    The wheel also reaches the desktop as an ordinary mouse wheel (5 steps per notch), which
+    would scroll the window underneath and make GNOME's switcher jump several apps per notch.
+    So while the control is held, the dongle's evdev mouse is grabbed (EVIOCGRAB) and the
+    wheel is read from hidraw instead.
+    """
+
+    def __init__(self, out):
+        self.out, self.held, self.active, self.mouse = out, False, False, None
+        for d in glob.glob('/sys/class/input/event*'):
+            if open(f'{d}/device/name').read().strip().endswith('WhisPrompt Mouse'):
+                try:
+                    from evdev import InputDevice
+                    self.mouse = InputDevice('/dev/input/' + os.path.basename(d))
+                except OSError as err:
+                    print(f'switcher: cannot open dongle mouse ({err}); wheel will leak', flush=True)
+
+    def press(self):
+        self.held = True
+        if self.mouse:
+            try:
+                self.mouse.grab()
+            except OSError:
+                pass
+
+    def wheel(self, value):
+        if not (self.held and self.out.ui):
+            return
+        e = self.out.e
+        if not self.active:
+            self.out.ui.write(e.EV_KEY, e.KEY_LEFTALT, 1); self.out.ui.syn()
+            self.active = True
+        notches = max(1, round(abs(value) / 5))
+        if value < 0:                           # wheel down -> next app
+            self.out.key(e.KEY_TAB, notches)
+        else:                                   # wheel up -> previous app
+            self.out.ui.write(e.EV_KEY, e.KEY_LEFTSHIFT, 1)
+            self.out.key(e.KEY_TAB, notches)
+            self.out.ui.write(e.EV_KEY, e.KEY_LEFTSHIFT, 0); self.out.ui.syn()
+
+    def release(self):
+        self.held = False
+        if self.active:
+            self.out.ui.write(self.out.e.EV_KEY, self.out.e.KEY_LEFTALT, 0); self.out.ui.syn()
+            self.active = False
+        if self.mouse:
+            try:
+                self.mouse.ungrab()
+            except OSError:
+                pass
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--button', type=int, default=2, help='control id that triggers dictation')
     ap.add_argument('--enter-button', type=int, default=1, help='control id whose click presses Enter')
+    ap.add_argument('--switch-button', type=int, default=3,
+                    help='control id that, held while scrolling, switches apps')
     ap.add_argument('--model', default='small.en', help='final transcription model')
     ap.add_argument('--preview-model', default='base.en', help='live preview model while held')
     ap.add_argument('--min-rms', type=float, default=150)
@@ -176,14 +232,19 @@ def main():
     final = WhisperModel(args.model, device='cpu', compute_type='int8')
     preview = WhisperModel(args.preview_model, device='cpu', compute_type='int8')
     mic, out = Mic(), Output(args.out)
+    switcher = Switcher(out)
     path = find_hidraw()
-    print(f'ready: hold button {args.button} to talk, click {args.enter_button} for Enter '
+    print(f'ready: hold {args.button} to talk, click {args.enter_button} for Enter, '
+          f'hold {args.switch_button} + scroll to switch apps '
           f'({path}, output={"type" if out.ui else "clipboard"})', flush=True)
 
     session = None
     with open(path, 'rb', buffering=0) as f:
         while True:
             r = f.read(64)
+            if r[0] == 2 and len(r) >= 7 and r[6]:     # mouse report: wheel byte
+                switcher.wheel(r[6] - 256 if r[6] > 127 else r[6])
+                continue
             if r[0] != 4:
                 continue
             ctrl, kind = r[2], r[3]
@@ -193,6 +254,10 @@ def main():
                 if session:
                     session.join()             # never send Enter before the text lands
                 out.key(out.e.KEY_ENTER)
+            elif ctrl == args.switch_button and kind == 3:
+                switcher.press()
+            elif ctrl == args.switch_button and kind == 4:
+                switcher.release()
             elif ctrl == args.button and kind == 3:
                 if session:
                     session.join()

@@ -1,1 +1,2 @@
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="8001", TAG+="uaccess"
+SUBSYSTEM=="input", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="8001", TAG+="uaccess"

@@ -7,6 +7,7 @@ with a small Python daemon:
 - **Hold the speech button and talk.** Text is typed live at your cursor while you speak, then
   corrected when you let go.
 - **Click the index-finger button** to press Enter.
+- **Hold the switch button and scroll** to move through GNOME's app switcher (Alt+Tab).
 - The touchpad and scroll wheel work as a normal mouse without any software.
 
 Everything runs locally: speech recognition is [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -49,6 +50,11 @@ that Linux already supports:
   that differs is backspaced and retyped, so the screen ends up with the accurate version.
 - **Pre-roll:** the dongle's mic opens when your finger *touches* the button, about 0.4 s before
   the press registers. The daemon keeps a ring buffer, so your first word isn't cut off.
+- **App switcher:** while ctrl 3 is held, the dongle's evdev mouse is grabbed (`EVIOCGRAB`)
+  so the wheel doesn't scroll the window underneath. Unhandled, it would also make GNOME's
+  switcher jump 5 apps per notch, because the device reports 5 wheel steps per notch. The wheel
+  is read from hidraw instead, and each notch becomes one Tab (or Shift+Tab) while a virtual
+  Alt is held. The pointer freezes while the button is held.
 - **Silence filter:** a hold with no speech (RMS below `--min-rms`) types nothing. This stops
   Whisper's habit of inventing "Thanks for watching!" from silence.
 
@@ -81,7 +87,8 @@ cd whisprompt-ai-linux
 
 1. Creates `.venv` (Python 3.12) and installs `requirements.txt`.
 2. Installs two udev rules (this step uses `sudo`):
-   - `70-whisprompt.rules` gives your login session read/write access to the dongle's `hidraw` node.
+   - `70-whisprompt.rules` gives your login session access to the dongle's own `hidraw` and
+     input (mouse/keyboard) nodes. The input nodes are needed to grab its mouse during app switching.
    - `71-uinput-uaccess.rules` gives your login session access to `/dev/uinput`, so the daemon
      can type. **Security note:** any program running as you can then create virtual input
      devices. That's normal for tools like `ydotool` on a single-user machine. To undo it, delete
@@ -99,7 +106,8 @@ Plug in the dongle, turn on the Scepter, and hold the speech button.
 | Index-finger button (ctrl 1), click | Enter. Waits for pending dictation to finish typing first |
 | Touchpad | Mouse pointer; tap = left click |
 | Wheel | Scroll |
-| ctrl 0, ctrl 3 | Not assigned yet |
+| ctrl 3, hold + scroll | App switcher: wheel down = next app, up = previous, release = switch |
+| ctrl 0 | Not assigned yet |
 
 ### Service
 
@@ -120,6 +128,7 @@ systemctl --user stop whisprompt          # only one process can own the device 
 |---|---|---|
 | `--button N` | `2` | Control that triggers dictation |
 | `--enter-button N` | `1` | Control whose click presses Enter |
+| `--switch-button N` | `3` | Control that, held while scrolling, switches apps |
 | `--model NAME` | `small.en` | Final-pass Whisper model (`medium.en` is more accurate but slower) |
 | `--preview-model NAME` | `base.en` | Live-preview model (`tiny.en` is faster but rougher) |
 | `--min-rms X` | `150` | Holds quieter than this are treated as silence |
@@ -176,8 +185,8 @@ kind: 01 click · 02 double-click · 03 down · 04 up · 05 touch (mic opens)
 
 ## Roadmap
 
-- [ ] **Hold + scroll to switch applications** (the Mac app's switcher)
-- [ ] Assign ctrl 0 / ctrl 3 (Escape, cancel dictation, ...)
+- [x] Hold + scroll to switch applications
+- [ ] Assign ctrl 0 (Escape, cancel dictation, ...)
 - [ ] Decode the report-3 command channel: vibration feedback, backlight, battery level
 - [ ] Approve Claude Code permission prompts from the device (Claude Code hook → daemon)
 - [ ] Unicode text injection (currently plain ASCII on a US layout)
