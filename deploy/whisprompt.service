@@ -1,0 +1,13 @@
+[Unit]
+Description=WhisPrompt Scepter dictation daemon
+After=pipewire-pulse.service
+Wants=pipewire-pulse.service
+
+[Service]
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/.venv/bin/python -u wpd.py -v
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
